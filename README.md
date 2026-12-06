@@ -73,6 +73,41 @@ This prints a `$monitor` trace of every state/output change and writes `output.v
 gtkwave output.vcd
 ```
 
+## Why the code is written this way
+
+Each block in the code has a comment explaining it. The main reasons, so they are easy to
+remember when you open the code again:
+
+- **The slot counts are combinational, not registers.** `occupied_count` and
+  `available_slots` are recalculated every cycle by adding up the `slot_sensor` bits. The sensors
+  already give the truth every cycle, so nothing needs to be remembered. This replaced the old
+  version-2 counter and its previous-value registers.
+- **`slot_sensor[1:0]` are the accessible slots and `[7:2]` the normal ones.** The counts for each
+  group are worked out separately, so the routing can ask about a group.
+- **The `PARKING` state decides where a car goes.** A car with `accessible_request` gets an
+  accessible slot if one is free, falls back to a normal slot, and is refused if neither is free.
+  A car without the request only ever looks at the normal slots, so it is never routed into an
+  empty accessible slot.
+- **The entrance and exit gates are separate FSMs.** They must be able to open and close
+  independently. The exit states have their own names (`EXIT_IDLE` and so on) even though the
+  numbers could be reused safely, so the code is not confusing to read later. The exit gate has
+  no `PARKING` equivalent because it never refuses a car that wants to leave.
+- **Each gate timer only counts while its door is open and the sensor is clear.** Any other time
+  it resets to 0, so an obstruction restarts the wait. The entrance timer only runs in
+  `DOOR_OPEN`.
+- **Each gate checks the safety sensor first.** While the sensor sees an obstruction, an open
+  gate stays open, and a closing gate reopens.
+- **The status flags use separate `if` statements, not `else if`.** `parking_full`,
+  `parking_empty` and `parking_available` are independent facts, so more than one can be true.
+  An empty lot is both "empty" and "available".
+- **Outputs get defaults first.** Every combinational output is set to 0 at the top of its
+  block, so nothing accidentally remembers an earlier value.
+- **The display shows gate motion first.** It is the most time-critical thing for a driver to
+  see. After that it shows full, then empty, then accessible available, then normal available,
+  so the more specific message is never hidden by a broader one.
+- **The display codes are `localparam`, not `parameter`.** They are internal constants that
+  nobody should override from outside the module.
+
 ## Note
 
 This is a personal/learning project. I used AI assistance (Claude and Chatgpt) for Verilog implementation support, syntax correction, debugging, and structuring the testbench. The system-level design decisions — including accessible parking behavior, independent lot-status logic, and display encoding — were worked through by me.
